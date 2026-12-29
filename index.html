@@ -18,6 +18,12 @@
 #lock input{width:100%;font-size:1.15rem;padding:.8rem;border:1px solid #b9c6da;border-radius:12px;box-sizing:border-box}
 #lock button{width:100%;margin-top:.7rem;font-size:1.1rem;padding:.85rem;border:0;border-radius:12px;background:#0b5ed7;color:#fff}
 #lockerr{color:#b00020;min-height:1.2em}
+#near{width:100%;font-size:24px;padding:19px 14px;background:#128a3d;border-radius:15px}
+#near:disabled{background:#7ba98c}
+#geostatus{font-size:18px;line-height:1.45;margin:12px 2px 0}
+.dist{display:inline-block;background:#e6f4ea;color:#0d5c28;font-weight:900;font-size:20px;padding:7px 12px;border-radius:999px;margin:4px 0 2px}
+.result.first{border-left-color:#128a3d;background:#f3fbf5}
+.result.first .num{font-size:34px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -34,6 +40,10 @@
 </section>
 <div id="app" hidden>
 <header><div class="logo" aria-hidden="true">P</div><div><h1>Parcometri Milano</h1><p id="count">Caricamento…</p></div></header>
+<section class="card">
+<button id="near" type="button">📍 Parcometro più vicino</button>
+<p id="geostatus" aria-live="polite">Tocca il pulsante e consenti la posizione: ti dico subito qual è il parcometro più vicino a te. La tua posizione resta sul telefono, non viene inviata a nessun server.</p>
+</section>
 <section class="card">
 <label for="num">Numero parcometro</label>
 <div class="row"><input id="num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Es. 1234" aria-describedby="hint"><button id="go" type="button">Cerca</button></div>
@@ -57,12 +67,17 @@
 let DATA=[];
 const $=id=>document.getElementById(id);
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-function card(x){
+function fmtDist(m){
+ if(m<1000)return Math.round(m)+' m da te';
+ return (m/1000).toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km da te';
+}
+function card(x,dist,first){
  const g=`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}&travelmode=driving`;
  const w=`https://waze.com/ul?ll=${x.lat},${x.lon}&navigate=yes`;
  const a=`https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d`;
  const m=`https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lon}`;
- return `<article class="result"><div class="num">Parcometro ${x.n||'senza numero'}</div>
+ return `<article class="result${first?' first':''}"><div class="num">${first?'⭐ Più vicino: ':''}Parcometro ${x.n||'senza numero'}</div>
+ ${dist!=null?`<div class="dist">${fmtDist(dist)} · in linea d'aria</div>`:''}
  <div class="addr">${x.a||'Indirizzo non indicato'}</div>
  <div class="meta">Zona: ${x.z}<br>Coordinate: ${x.lat}, ${x.lon}</div>
  <a class="route" href="${g}" target="_blank" rel="noopener">Apri il percorso</a>
@@ -87,6 +102,37 @@ $('go').addEventListener('click',byNumber);
 $('num').addEventListener('keydown',e=>{if(e.key==='Enter')byNumber()});
 $('num').addEventListener('input',()=>{if($('num').value.trim().length>=2)byNumber()});
 $('q').addEventListener('input',byText);
+function haversine(lat1,lon1,lat2,lon2){
+ const R=6371000,toRad=d=>d*Math.PI/180;
+ const dLat=toRad(lat2-lat1),dLon=toRad(lon2-lon1);
+ const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(a));
+}
+function nearest(lat,lon){
+ return DATA.map(x=>({x,d:haversine(lat,lon,x.lat,x.lon)})).sort((p,q)=>p.d-q.d).slice(0,5);
+}
+function findNearest(){
+ const st=$('geostatus'),btn=$('near');
+ if(!DATA.length){st.textContent='Dati non ancora caricati, aspetta un attimo e riprova.';return;}
+ if(!('geolocation' in navigator)){st.textContent='Questo telefono/browser non permette la geolocalizzazione. Cerca il parcometro per numero o via qui sotto.';return;}
+ btn.disabled=true;btn.textContent='📍 Sto cercando la tua posizione…';
+ st.textContent='Se l’iPhone lo chiede, tocca Consenti per la posizione.';
+ navigator.geolocation.getCurrentPosition(pos=>{
+  btn.disabled=false;btn.textContent='📍 Parcometro più vicino';
+  const {latitude:lat,longitude:lon,accuracy}=pos.coords;
+  const top=nearest(lat,lon);
+  const acc=accuracy?` Precisione GPS circa ${Math.round(accuracy)} m.`:'';
+  st.innerHTML=`Ecco i 5 parcometri più vicini a te (distanza in linea d'aria; il percorso stradale lo calcola Maps).${acc} La tua posizione è stata usata solo sul telefono.`;
+  $('results').innerHTML=top.map((r,i)=>card(r.x,r.d,i===0)).join('');
+  $('results').scrollIntoView({behavior:'smooth',block:'start'});
+ },err=>{
+  btn.disabled=false;btn.textContent='📍 Parcometro più vicino';
+  if(err.code===1)st.innerHTML='Posizione non consentita. Per usarla: apri questa pagina in <strong>Safari</strong>, tocca <strong>aA</strong> nella barra dell’indirizzo → <strong>Impostazioni sito web</strong> → <strong>Posizione: Consenti</strong>. Controlla anche <strong>Impostazioni iPhone → Privacy e sicurezza → Localizzazione</strong> attiva e Safari su “Mentre usi l’app”. Poi tocca di nuovo il pulsante.';
+  else if(err.code===3)st.textContent='Posizione non arrivata in tempo. Esci all’aperto o avvicinati a una finestra e tocca di nuovo il pulsante.';
+  else st.textContent='Posizione non disponibile in questo momento. Controlla che la localizzazione sia attiva e riprova.';
+ },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+}
+$('near').addEventListener('click',findNearest);
 window.__setData=function(d){DATA=d.parcometri;$('count').textContent=DATA.length.toLocaleString('it-IT')+' posizioni · cerca il numero e parti';};
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
