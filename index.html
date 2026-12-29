@@ -31,6 +31,8 @@
 .grid b{display:block;color:#425b7d;font-size:14px;text-transform:uppercase;letter-spacing:.02em}
 .warn{background:#fff3cd;border-radius:12px;padding:12px 14px;font-size:17px;line-height:1.45;margin:12px 0 2px}
 .ref{color:#425b7d;font-size:16px;line-height:1.45;margin-top:8px}
+.official{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:9px}
+.official a{display:block;border:2px solid #0b5ed7;border-radius:12px;padding:13px 15px;font-weight:800;text-decoration:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -54,7 +56,7 @@
 <section class="card">
 <label for="num">Numero parcometro</label>
 <div class="row"><input id="num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Es. 1234" aria-describedby="hint"><button id="go" type="button">Cerca</button></div>
-<p id="hint" class="hint">Scrivi il numero e tocca Cerca: la posizione corretta è quella del file PKM.</p>
+<p id="hint" class="hint">Scrivi il numero e tocca Cerca.</p>
 <label for="q">Oppure cerca per via, zona o codice area</label>
 <input id="q" type="search" autocomplete="off" placeholder="Nome via, zona o codice area (es. 227)">
 </section>
@@ -64,9 +66,17 @@
 <ol><li>Apri questo link in <strong>Safari</strong>.</li><li>Tocca <strong>Condividi</strong>.</li><li>Tocca <strong>Aggiungi alla schermata Home</strong>, poi <strong>Aggiungi</strong>.</li></ol>
 </section>
 <section class="card note">
-<h2>Fonti e limite</h2>
-<p>Dati dai file PKM/BASE forniti il 29 dicembre 2026: 1.696 parcometri, posizione corretta = indirizzo del file. Coordinate dal file BASE, validate; dove mancanti o anomale, ricavate dall'indirizzo con i civici del Comune di Milano e OpenStreetMap; dove l'indirizzo non basta per un punto sicuro, la scheda è cercabile ma senza percorso e con avviso «posizione da verificare». ATM mostra la mappa dei parcometri nella sua app; Telepass, MooneyGo ed EasyPark gestiscono il pagamento per codice area. Per tariffa e orari fa fede la segnaletica sul posto.</p>
-<p><a href="https://www.atm.it/it/AltriServizi/Auto/Pagine/SostaStrada.aspx" target="_blank" rel="noopener">ATM – Sosta su strada e app di pagamento (Telepass, MooneyGo, EasyPark)</a></p>
+<h2>Avvisi e link ufficiali</h2>
+<p>I dati possono cambiare: un parcometro può essere spostato, rimosso o non attivo. Dove la posizione non è certa, la scheda è cercabile ma senza percorso e con avviso «posizione da verificare». Per codice, tariffa e orari fa sempre fede la segnaletica sul posto.</p>
+<p>Per le regole della sosta consulta <strong>Comune di Milano</strong> e <strong>ATM</strong>. Per pagare con il codice area puoi usare <strong>Telepass</strong>, <strong>MooneyGo</strong> o <strong>EasyPark</strong>. Questi link ufficiali servono per regole e pagamento, non come elenco dei singoli parcometri mostrati qui.</p>
+<ul class="official">
+<li><a href="https://www.comune.milano.it/servizi/mobilita/sosta-regolamentata-non-residenziale" target="_blank" rel="noopener">Comune di Milano – Sosta regolamentata</a></li>
+<li><a href="https://www.atm.it/it/AltriServizi/Auto/Pagine/parcometri.aspx" target="_blank" rel="noopener">ATM – Parcometri</a></li>
+<li><a href="https://www.atm.it/it/AltriServizi/Auto/Pagine/SostaStrada.aspx" target="_blank" rel="noopener">ATM – Sosta su strada</a></li>
+<li><a href="https://www.telepass.com/it/privati/servizi/strisce-blu/milano" target="_blank" rel="noopener">Telepass – Strisce blu a Milano</a></li>
+<li><a href="https://www.mooneygo.it/parcheggi/" target="_blank" rel="noopener">MooneyGo – Parcheggi e sosta</a></li>
+<li><a href="https://www.easypark.com/en-it/where-to-park/parking-in-milan" target="_blank" rel="noopener">EasyPark – Sosta a Milano</a></li>
+</ul>
 </section>
 </div>
 </main>
@@ -100,16 +110,15 @@ function card(x,dist,first){
  const grid=rows.length?`<div class="grid">${rows.map(r=>`<div><b>${esc(r[0])}</b>${esc(r[1])}</div>`).join('')}</div>`:'';
  return `<article class="result${first?' first':''}"><div class="num">${first?'⭐ Più vicino: ':''}Parcometro ${esc(x.n||'senza numero')}</div>
  ${dist!=null?`<div class="dist">${fmtDist(dist)} · in linea d'aria</div>`:''}
- <div class="addr">Posizione corretta: <strong>${esc(x.a||'Indirizzo non indicato')}</strong></div>
+ <div class="addr">Indirizzo: <strong>${esc(x.a||'Indirizzo non indicato')}</strong></div>
  ${badges}${grid}
- ${x.conf==='media'?`<div class="warn">📍 Posizione <strong>approssimata</strong> dall'indirizzo PKM: verifica sul posto.</div>`:''}
+ ${x.conf==='media'?`<div class="warn">📍 Posizione <strong>approssimata</strong>: verifica sul posto.</div>`:''}
  ${x.note?`<div class="warn">Nota: ${esc(x.note)}</div>`:''}
  ${x.stato&&x.stato!=='Attivo'?`<div class="warn">⚠️ Stato: <strong>${esc(x.stato)}</strong></div>`:''}
- ${x.met?`<div class="ref">Coordinate: ${esc(x.met)} · confidenza ${esc(x.conf||'')}</div>`:''}
  ${hasPos?`<div class="meta">Coordinate: ${x.lat}, ${x.lon}</div>
  <a class="route" href="${g}" target="_blank" rel="noopener">Apri il percorso</a>
  <div class="alts"><a href="${w}" target="_blank" rel="noopener">Waze</a><a href="${a}" target="_blank" rel="noopener">Apple Maps</a><a href="${m}" target="_blank" rel="noopener">Mappa</a></div>`
- :`<div class="warn">📍 <strong>Posizione da verificare:</strong> l'indirizzo PKM non basta per coordinate sicure, quindi percorso diretto e «più vicino» non sono disponibili. Puoi cercare l'indirizzo in Maps:</div>
+ :`<div class="warn">📍 <strong>Posizione da verificare:</strong> l'indirizzo non basta per coordinate sicure, quindi percorso diretto e «più vicino» non sono disponibili. Puoi cercare l'indirizzo in Maps:</div>
  <a class="route" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.a+', Milano')}" target="_blank" rel="noopener">Cerca indirizzo in Maps</a>`}
  </article>`;
 }
@@ -171,7 +180,7 @@ function findNearest(){
 $('near').addEventListener('click',findNearest);
 window.__setData=function(d){DATA=d.parcometri;COUNTS={};for(const x of DATA){if(x.n){const k=String(parseInt(x.n,10));COUNTS[k]=(COUNTS[k]||0)+1;}}
  const pos=DATA.filter(x=>x.lat!=null).length,nc=DATA.length-pos;
- $('count').textContent=DATA.length.toLocaleString('it-IT')+' parcometri PKM · '+pos.toLocaleString('it-IT')+' con percorso'+(nc?' · '+nc+' posizione da verificare':'')+' · cerca il numero e parti';};
+ $('count').textContent=DATA.length.toLocaleString('it-IT')+' parcometri · '+pos.toLocaleString('it-IT')+' con percorso'+(nc?' · '+nc+' posizione da verificare':'')+' · cerca il numero e parti';};
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
 <script>
