@@ -24,6 +24,13 @@
 .dist{display:inline-block;background:#e6f4ea;color:#0d5c28;font-weight:900;font-size:20px;padding:7px 12px;border-radius:999px;margin:4px 0 2px}
 .result.first{border-left-color:#128a3d;background:#f3fbf5}
 .result.first .num{font-size:34px}
+.badges{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0 4px}
+.badge{background:#e8f0fe;color:#0b3d91;font-weight:900;font-size:20px;padding:9px 14px;border-radius:12px}
+.badge.tar{background:#fff4d6;color:#7a5200}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;margin:12px 0 2px;font-size:17px;line-height:1.35}
+.grid b{display:block;color:#425b7d;font-size:14px;text-transform:uppercase;letter-spacing:.02em}
+.warn{background:#fff3cd;border-radius:12px;padding:12px 14px;font-size:17px;line-height:1.45;margin:12px 0 2px}
+.ref{color:#425b7d;font-size:16px;line-height:1.45;margin-top:8px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -48,8 +55,8 @@
 <label for="num">Numero parcometro</label>
 <div class="row"><input id="num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Es. 1234" aria-describedby="hint"><button id="go" type="button">Cerca</button></div>
 <p id="hint" class="hint">Scrivi il numero e tocca Cerca. Se un numero ha due posizioni, te le mostro entrambe.</p>
-<label for="q">Oppure cerca per via o zona</label>
-<input id="q" type="search" autocomplete="off" placeholder="Nome via o zona">
+<label for="q">Oppure cerca per via, zona o codice area</label>
+<input id="q" type="search" autocomplete="off" placeholder="Nome via, zona o codice area (es. 227)">
 </section>
 <section id="results" aria-live="polite"></section>
 <section class="card note">
@@ -58,30 +65,48 @@
 </section>
 <section class="card note">
 <h2>Fonti e limite</h2>
-<p>Posizioni da una base MapMarker (export 2024, ripulita dai duplicati): 1.700 posizioni, 1.691 con numero. ATM mostra la mappa dei parcometri nella sua app; Telepass, MooneyGo ed EasyPark gestiscono il pagamento per codice area e non pubblicano numero e coordinate dei singoli parcometri. Quindi l'elenco non è certificato completo o aggiornato in tempo reale: se sul posto non lo trovi, controlla la segnaletica.</p>
+<p>Coordinate da una base MapMarker (export 2024, ripulita dai duplicati): 1.700 posizioni con percorso. Indirizzo esatto, codice area sosta e tariffa dal file Excel fornito il 29 dicembre 2026: 1.549 numeri abbinati, più 147 schede Excel senza coordinate (cercabili, ma senza percorso finché la posizione non è verificata) e 130 numeri solo MapMarker non presenti nel file. ATM mostra la mappa dei parcometri nella sua app; Telepass, MooneyGo ed EasyPark gestiscono il pagamento per codice area. L'elenco non è certificato completo o aggiornato in tempo reale: per tariffa e orari fa fede la segnaletica sul posto.</p>
 <p><a href="https://www.atm.it/it/AltriServizi/Auto/Pagine/SostaStrada.aspx" target="_blank" rel="noopener">ATM – Sosta su strada e app di pagamento (Telepass, MooneyGo, EasyPark)</a></p>
 </section>
 </div>
 </main>
 <script>
-let DATA=[];
+let DATA=[],COUNTS={};
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function fmtDist(m){
  if(m<1000)return Math.round(m)+' m da te';
  return (m/1000).toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km da te';
 }
 function card(x,dist,first){
+ const hasPos=x.lat!=null&&x.lon!=null;
  const g=`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}&travelmode=driving`;
  const w=`https://waze.com/ul?ll=${x.lat},${x.lon}&navigate=yes`;
  const a=`https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d`;
  const m=`https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lon}`;
- return `<article class="result${first?' first':''}"><div class="num">${first?'⭐ Più vicino: ':''}Parcometro ${x.n||'senza numero'}</div>
+ const tar=x.tar?('€ '+String(x.tar).replace('.',',')+'/ora'):'';
+ const badges=(x.cod||tar)?`<div class="badges">${x.cod?`<span class="badge">Codice area ${esc(x.cod)}</span>`:''}${tar?`<span class="badge tar">Tariffa ${esc(tar)}</span>`:''}</div>`:'';
+ const rows=[];
+ if(x.amb!=null)rows.push(['Ambito',x.amb]);
+ if(x.macro)rows.push(['Macroambito',x.macro]);
+ if(x.zd!=null)rows.push(['Zona decentramento',x.zd]);
+ if(x.disc!=null)rows.push(['Disciplina',x.disc]);
+ if(x.z)rows.push(['Zona operativa',x.z]);
+ const grid=rows.length?`<div class="grid">${rows.map(r=>`<div><b>${esc(r[0])}</b>${esc(r[1])}</div>`).join('')}</div>`:'';
+ const dup=x.n&&COUNTS[String(parseInt(x.n,10))]>1;
+ return `<article class="result${first?' first':''}"><div class="num">${first?'⭐ Più vicino: ':''}Parcometro ${esc(x.n||'senza numero')}</div>
  ${dist!=null?`<div class="dist">${fmtDist(dist)} · in linea d'aria</div>`:''}
- <div class="addr">${x.a||'Indirizzo non indicato'}</div>
- <div class="meta">Zona: ${x.z}<br>Coordinate: ${x.lat}, ${x.lon}</div>
+ <div class="addr">${esc(x.a||'Indirizzo non indicato')}</div>
+ ${badges}${grid}
+ ${x.am?`<div class="ref">Riferimento posizione MapMarker: ${esc(x.am)}</div>`:''}
+ ${dup?`<div class="warn">⚠️ Questo numero ha <strong>due posizioni</strong> in app: verifica sul posto quale è quella giusta.</div>`:''}
+ ${x.noexcel?`<div class="warn">Numero presente nella base MapMarker ma <strong>non nel file Excel</strong>: codice area e tariffa non disponibili, controlla la segnaletica.</div>`:''}
+ ${hasPos?`<div class="meta">Coordinate: ${x.lat}, ${x.lon}</div>
  <a class="route" href="${g}" target="_blank" rel="noopener">Apri il percorso</a>
- <div class="alts"><a href="${w}" target="_blank" rel="noopener">Waze</a><a href="${a}" target="_blank" rel="noopener">Apple Maps</a><a href="${m}" target="_blank" rel="noopener">Mappa</a></div></article>`;
+ <div class="alts"><a href="${w}" target="_blank" rel="noopener">Waze</a><a href="${a}" target="_blank" rel="noopener">Apple Maps</a><a href="${m}" target="_blank" rel="noopener">Mappa</a></div>`
+ :`<div class="warn">📍 <strong>Posizione da verificare:</strong> questo parcometro è nel file Excel ma non abbiamo ancora le sue coordinate, quindi percorso e «più vicino» non sono disponibili. Indirizzo da cercare sul posto: <strong>${esc(x.a)}</strong>.</div>`}
+ </article>`;
 }
 function show(list,msg){
  $('results').innerHTML=list.length?list.map(card).join(''):`<div class="empty">${msg}</div>`;
@@ -91,12 +116,18 @@ function byNumber(){
  const key=String(parseInt(raw,10));
  const list=DATA.filter(x=>x.n&&String(parseInt(x.n,10))===key);
  if(list.length){show(list);return;}
- const near=DATA.filter(x=>x.n).sort((p,q)=>Math.abs(parseInt(p.n)-parseInt(raw))-Math.abs(parseInt(q.n)-parseInt(raw))).slice(0,5);
- show([],`Numero <strong>${raw}</strong> non trovato. Numeri vicini: ${near.map(x=>x.n).join(', ')}.`);
+ const seen=new Set(),near=[];
+ for(const x of DATA.filter(x=>x.n).sort((p,q)=>Math.abs(parseInt(p.n)-parseInt(raw))-Math.abs(parseInt(q.n)-parseInt(raw)))){
+  const k=String(parseInt(x.n,10)); if(!seen.has(k)){seen.add(k);near.push(x);} if(near.length>=5)break;
+ }
+ show([],`Numero <strong>${esc(raw)}</strong> non trovato. Numeri vicini: ${near.map(x=>esc(x.n)).join(', ')}.`);
 }
 function byText(){
  const q=norm($('q').value.trim()); if(q.length<3){$('results').innerHTML='';return;}
- show(DATA.filter(x=>norm(x.a+' '+x.z).includes(q)).slice(0,30),'Nessun parcometro trovato per questa via o zona.');
+ const hay=x=>norm([x.a,x.am,x.z,x.macro,x.cod,x.amb!=null?'ambito '+x.amb:''].filter(Boolean).join(' '));
+ let list=DATA.filter(x=>x.cod&&norm(x.cod)===q);
+ if(!list.length)list=DATA.filter(x=>hay(x).includes(q));
+ show(list.slice(0,30),'Nessun parcometro trovato per questa via, zona o codice area.');
 }
 $('go').addEventListener('click',byNumber);
 $('num').addEventListener('keydown',e=>{if(e.key==='Enter')byNumber()});
@@ -109,7 +140,7 @@ function haversine(lat1,lon1,lat2,lon2){
  return 2*R*Math.asin(Math.sqrt(a));
 }
 function nearest(lat,lon){
- return DATA.map(x=>({x,d:haversine(lat,lon,x.lat,x.lon)})).sort((p,q)=>p.d-q.d).slice(0,5);
+ return DATA.filter(x=>x.lat!=null&&x.lon!=null).map(x=>({x,d:haversine(lat,lon,x.lat,x.lon)})).sort((p,q)=>p.d-q.d).slice(0,5);
 }
 function findNearest(){
  const st=$('geostatus'),btn=$('near');
@@ -133,7 +164,9 @@ function findNearest(){
  },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
 }
 $('near').addEventListener('click',findNearest);
-window.__setData=function(d){DATA=d.parcometri;$('count').textContent=DATA.length.toLocaleString('it-IT')+' posizioni · cerca il numero e parti';};
+window.__setData=function(d){DATA=d.parcometri;COUNTS={};for(const x of DATA){if(x.n){const k=String(parseInt(x.n,10));COUNTS[k]=(COUNTS[k]||0)+1;}}
+ const pos=DATA.filter(x=>x.lat!=null).length,nc=DATA.length-pos;
+ $('count').textContent=pos.toLocaleString('it-IT')+' posizioni con percorso'+(nc?' · '+nc+' schede senza coordinate':'')+' · cerca il numero e parti';};
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
 <script>
